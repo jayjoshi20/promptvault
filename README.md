@@ -8,8 +8,6 @@
   [![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=flat-square&logo=sqlite)](https://sqlite.org/)
   [![Gemini](https://img.shields.io/badge/Model-Gemini_2.5-orange?style=flat-square&logo=google)](https://deepmind.google/technologies/gemini/)
   [![Llama](https://img.shields.io/badge/Model-LLaMA_3.3-blueviolet?style=flat-square&logo=meta)](https://llama.meta.com/)
-  <br/><br/>
-  <a href="https://render.com/deploy"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
 </div>
 
 <br />
