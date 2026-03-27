@@ -1,0 +1,27 @@
+services:
+  # Backend Setup
+  - type: web
+    name: promptvault-backend
+    env: node
+    region: ohio
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm run dev
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+  # Frontend Setup
+  - type: web
+    name: promptvault-frontend
+    env: static
+    region: ohio
+    rootDir: client
+    buildCommand: npm install && npm run build
+    staticPublishPath: build
+    envVars:
+      - key: REACT_APP_API_URL
+        fromService:
+          type: web
+          name: promptvault-backend
+          envVarKey: RENDER_EXTERNAL_URL
