@@ -104,6 +104,14 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 4px 12px var(--primary-glow);
 }
 
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 /* Secondary Button */
 .btn-secondary {
   background: var(--bg-card);
