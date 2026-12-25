@@ -1,8 +1,8 @@
 <div align="center">
   <img src="https://img.icons8.com/external-solid-bomsymbols-/91/FFFFFF/external-box-solid-business-and-finance-solid-bomsymbols--2.png" width="80" alt="PromptVault Logo" />
   <h1>PromptVault</h1>
-  <p><strong>A Premium AI Engineering Workspace for LLM Prompt Management & Evaluation</strong></p>
-  
+  <p><strong>A local prompt release desk: draft, test, gate, then promote.</strong></p>
+
   [![React](https://img.shields.io/badge/React-18.x-blue?style=flat-square&logo=react)](https://reactjs.org/)
   [![Express](https://img.shields.io/badge/Express-4.x-black?style=flat-square&logo=express)](https://expressjs.com/)
   [![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=flat-square&logo=sqlite)](https://sqlite.org/)
@@ -12,53 +12,61 @@
 
 <br />
 
-PromptVault is a highly-polished, enterprise-ready playground designed specifically for AI engineers. Built with a sleek, Linear-inspired interface using Framer Motion, it offers absolute control over prompt engineering workflows, allowing you to develop, test, version-control, and automatically evaluate prompts across multiple LLMs.
+PromptVault is a local workspace for prompt releases. You save drafts, run a golden-case suite against the current production version, and promote only after the draft passes. The public endpoint always serves the promoted version.
 
-## ✨ Features
+## Features
 
-- **Linear-Inspired 360° Workspace UI:** Advanced glassmorphism, spatial glows, and fluid micro-interactions built entirely with Tailwind CSS and Framer Motion. 
-- **Auto-Evaluation Grading Logic:** Define a strict rule-based Rubric for any prompt. A dedicated AI judge intercepts the test output and scores the generation (`0-100`) against your rubric in real-time.
-- **Compare A/B Split-Testing:** Execute two different prompt versions—or two different models (e.g., LLaMA vs Gemini)—simultaneously on a split screen to visualize output and speed differences precisely.
-- **Granular LLM Parameters:** Modify `Temperature`, `Top P`, and `Max Tokens` using a dedicated parameter overlay.
-- **Secure Model Agnosticism:** Bring your own API Keys for Google Gemini or Groq (LLaMA). All keys are encrypted at rest locally in SQLite.
-- **Deployment API System:** Generate a `workspace_api_key` and execute your locked-in production prompts directly from your external Python/JS applications via a public `POST` endpoint.
+- **Drafts stay drafts.** Saving a version no longer changes production.
+- **Release gate.** A draft can be promoted only after it passes the case suite. If a rubric is set, every case must meet the minimum score, and the candidate average cannot fall below production.
+- **Golden cases.** Store named variable sets and run the candidate and the current production version on the same inputs.
+- **Explained scores.** The judge returns a 0-100 score, a short rationale, and a score for each rubric line.
+- **Rollback.** Move production back to an earlier version that previously passed the suite.
+- **Prompt contract.** Promotion pins the model and the required `{{variables}}` that callers must send.
+- **Production call log.** Each public execute call records the version, model, latency, and result.
+- **Version diff.** Compare the open draft with the current production text.
+- **A/B compare.** Run two versions or models side by side, with scores when a rubric is set.
+- **Bring your own keys.** Gemini and Groq keys are encrypted at rest in local SQLite. The workspace key can be rotated from Settings.
 
-## 🚀 Quick Start
+## Quick Start
 
 Ensure you have Node.js and npm installed.
 
 ```bash
-# Clone the repository
-git clone https://github.com/your-username/promptvault.git
+git clone https://github.com/jayjoshi20/promptvault.git
 cd promptvault
 
 # 1. Start the Backend API (Port 5001)
 cd server
+cp .env.example .env
 npm install
 npm run dev
 
 # 2. Start the Frontend UI (Port 3000)
-# In a separate terminal:
-cd client
+cd ../client
 npm install
 npm start
 ```
 
-## 🔐 Using Your Own Models
-Yes! **Any model will work out of the box.** 
-Once the application is running, navigate to the **Settings** page via the sidebar to input your API keys for Google Gemini or Groq. The keys are saved locally in the SQLite database and injected at runtime, meaning anyone cloning this repository can safely plug in their native API keys without touching the `.env` code.
+## Using Your Own Models
 
-## 🛠️ Tech Stack
+After the app is running, open **Settings** and add a Google Gemini key, a Groq key, or both. Keys are encrypted before they are written to SQLite. Suite grading uses Gemini.
 
-- **Frontend:** React 18, Tailwind CSS, Framer Motion, Lucide Icons, Axios.
-- **Backend:** Node.js, Express, TypeScript, SQLite3 (No external DB setup required).
+## Release flow
+
+1. Save a draft.
+2. Add at least one golden case.
+3. Run the suite on the model you intend to ship.
+4. Promote the draft. The public endpoint then serves that version, model, and variable contract.
+
+```bash
+curl -X POST http://localhost:5001/api/public/execute/<PROMPT_ID> \
+  -H "Authorization: Bearer <YOUR_WORKSPACE_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"variables": {}}'
+```
+
+## Tech Stack
+
+- **Frontend:** React, Tailwind CSS, Framer Motion, Lucide Icons, Axios.
+- **Backend:** Node.js, Express, TypeScript, SQLite.
 - **AI Integration:** `@google/generative-ai`, `groq-sdk`.
-
-## 💼 Built For Planners
-PromptVault tracks detailed analytics on execution speeds (latency), token usage, and history commits. The `sqlite` file provisions itself autonomously on first-boot, ensuring this monorepo is completely portable for immediate local deployment.
-
----
-
-<div align="center">
-  <sub>Built as a showcase of modern AI UI engineering and full-stack development.</sub>
-</div>

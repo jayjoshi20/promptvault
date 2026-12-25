@@ -17,6 +17,7 @@ const Settings: React.FC = () => {
   
   const [workspaceKey, setWorkspaceKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [rotating, setRotating] = useState(false);
 
   useEffect(() => {
     fetchSettings();
@@ -79,7 +80,7 @@ const Settings: React.FC = () => {
             </div>
             <div>
               <h2 className="text-lg font-semibold">Integrations</h2>
-              <p className="text-xs text-text-muted mt-0.5">Your keys are encrypted at rest.</p>
+              <p className="text-xs text-text-muted mt-0.5">Provider keys are encrypted at rest before they are stored.</p>
             </div>
           </div>
 
@@ -193,6 +194,24 @@ const Settings: React.FC = () => {
               <p className="text-[11px] text-text-muted mt-2">
                 Include this key in the Authorization header as a Bearer token: <code className="bg-white/5 px-1 rounded text-red-300">Authorization: Bearer pv_...</code>
               </p>
+              <button
+                type="button"
+                disabled={rotating}
+                onClick={async () => {
+                  try {
+                    setRotating(true);
+                    const response = await api.post('/settings/rotate-workspace-key');
+                    setWorkspaceKey(response.data.workspace_api_key);
+                  } catch (error) {
+                    alert('Failed to rotate workspace key.');
+                  } finally {
+                    setRotating(false);
+                  }
+                }}
+                className="btn-secondary text-xs h-8 px-3"
+              >
+                {rotating ? 'Rotating...' : 'Rotate workspace key'}
+              </button>
             </div>
           </div>
         </div>

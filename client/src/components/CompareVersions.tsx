@@ -10,6 +10,9 @@ interface PromptVersion {
   content: string;
   description: string;
   created_at: string;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  top_p?: number | null;
 }
 
 const CompareVersions: React.FC = () => {
@@ -22,11 +25,16 @@ const CompareVersions: React.FC = () => {
   const [modelA, setModelA] = useState('gemini');
   const [testingA, setTestingA] = useState(false);
   const [outputA, setOutputA] = useState<string | null>(null);
+  const [scoreA, setScoreA] = useState<number | null>(null);
+  const [metaA, setMetaA] = useState<string | null>(null);
 
   const [versionB, setVersionB] = useState<PromptVersion | null>(null);
   const [modelB, setModelB] = useState('llama');
   const [testingB, setTestingB] = useState(false);
   const [outputB, setOutputB] = useState<string | null>(null);
+  const [scoreB, setScoreB] = useState<number | null>(null);
+  const [metaB, setMetaB] = useState<string | null>(null);
+  const [rubric, setRubric] = useState('');
 
   const [inputVariables, setInputVariables] = useState<Record<string, string>>({});
   const [parsedVariables, setParsedVariables] = useState<string[]>([]);
@@ -50,8 +58,12 @@ const CompareVersions: React.FC = () => {
   const fetchVersions = async () => {
     try {
       setLoading(true);
-      const res = await api.get(`/prompts/${promptId}/versions`);
+      const [res, promptRes] = await Promise.all([
+        api.get(`/prompts/${promptId}/versions`),
+        api.get(`/prompts/${promptId}`),
+      ]);
       setVersions(res.data);
+      setRubric(promptRes.data?.evaluation_rubric || '');
       if (res.data.length >= 2) {
         setVersionA(res.data[0]);
         setVersionB(res.data[1]);
@@ -72,19 +84,29 @@ const CompareVersions: React.FC = () => {
     const model = isA ? modelA : modelB;
     const setTesting = isA ? setTestingA : setTestingB;
     const setOutput = isA ? setOutputA : setOutputB;
+    const setScore = isA ? setScoreA : setScoreB;
+    const setMeta = isA ? setMetaA : setMetaB;
 
     if (!version) return;
 
     try {
       setTesting(true);
       setOutput(null);
+      setScore(null);
+      setMeta(null);
       const response = await api.post('/test', {
         promptVersionId: version.id,
         model,
         content: version.content,
-        variables: inputVariables
+        variables: inputVariables,
+        evaluation_rubric: rubric,
+        temperature: version.temperature,
+        max_tokens: version.max_tokens,
+        top_p: version.top_p,
       });
       setOutput(response.data.output);
+      setScore(response.data.score ?? null);
+      setMeta(`${response.data.latency_ms} ms${response.data.rationale ? ` · ${response.data.rationale}` : ''}`);
     } catch (err: any) {
       alert(`Test ${side} failed: ` + (err.response?.data?.error || 'Unknown error'));
     } finally {
@@ -165,7 +187,7 @@ const CompareVersions: React.FC = () => {
                 onChange={(e) => setModelA(e.target.value)}
                 className="bg-bg-dark border border-border-glass rounded text-xs py-1 px-2 focus:outline-none text-blue-400"
               >
-                <option value="gemini">Gemini Pro</option>
+                <option value="gemini">Gemini 2.5</option>
                 <option value="llama">LLaMA 70B</option>
               </select>
             </div>
@@ -176,12 +198,15 @@ const CompareVersions: React.FC = () => {
           </div>
 
           <div className="h-[250px] shrink-0 bg-black/50 p-4 font-mono text-xs overflow-y-auto leading-relaxed relative border-t border-border-glass shadow-[inset_0_4px_20px_rgba(0,0,0,0.5)]">
-            <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-widest absolute top-2 left-3 flex items-center gap-1 opacity-50"><Zap size={10}/> Output A</h4>
+            <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-widest absolute top-2 left-3 flex items-center gap-1 opacity-50"><Zap size={10}/> Output A {scoreA !== null ? `· ${scoreA}/100` : ''}</h4>
             <div className="mt-4">
               {testingA ? (
                 <div className="flex items-center gap-2 text-primary"><Loader2 size={14} className="animate-spin" /></div>
               ) : outputA ? (
-                <span className="text-gray-300">{outputA}</span>
+                <div>
+                  <span className="text-gray-300">{outputA}</span>
+                  {metaA && <p className="text-[10px] text-text-muted mt-2">{metaA}</p>}
+                </div>
               ) : (
                 <span className="text-text-muted/30">Awaiting execution...</span>
               )}
@@ -208,7 +233,7 @@ const CompareVersions: React.FC = () => {
                 onChange={(e) => setModelB(e.target.value)}
                 className="bg-bg-dark border border-border-glass rounded text-xs py-1 px-2 focus:outline-none text-orange-400"
               >
-                <option value="gemini">Gemini Pro</option>
+                <option value="gemini">Gemini 2.5</option>
                 <option value="llama">LLaMA 70B</option>
               </select>
             </div>
@@ -219,12 +244,15 @@ const CompareVersions: React.FC = () => {
           </div>
 
           <div className="h-[250px] shrink-0 bg-black/50 p-4 font-mono text-xs overflow-y-auto leading-relaxed relative border-t border-border-glass shadow-[inset_0_4px_20px_rgba(0,0,0,0.5)]">
-            <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-widest absolute top-2 left-3 flex items-center gap-1 opacity-50"><Zap size={10}/> Output B</h4>
+            <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-widest absolute top-2 left-3 flex items-center gap-1 opacity-50"><Zap size={10}/> Output B {scoreB !== null ? `· ${scoreB}/100` : ''}</h4>
             <div className="mt-4">
               {testingB ? (
                 <div className="flex items-center gap-2 text-secondary"><Loader2 size={14} className="animate-spin" /></div>
               ) : outputB ? (
-                <span className="text-gray-300">{outputB}</span>
+                <div>
+                  <span className="text-gray-300">{outputB}</span>
+                  {metaB && <p className="text-[10px] text-text-muted mt-2">{metaB}</p>}
+                </div>
               ) : (
                 <span className="text-text-muted/30">Awaiting execution...</span>
               )}

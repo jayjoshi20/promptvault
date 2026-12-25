@@ -1,9 +1,10 @@
 import { Router, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import Groq from 'groq-sdk';
 import { query } from '../db';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { getOwnedVersion } from '../access';
+import { decryptSecret } from '../crypto';
+import { applyVariables, gradeOutput, ModelId, runModel } from '../llm';
 
 const router = Router();
 router.use(authenticate);
@@ -17,93 +18,60 @@ router.post('/', async (req: AuthRequest, res: Response) => {
   }
 
   try {
-    const users = await query('SELECT gemini_api_key, groq_api_key FROM users WHERE id = ?', [req.user.id]) as any[];
-    const userKeys = users[0] || {};
-    const currentGeminiKey = userKeys.gemini_api_key || process.env.GEMINI_API_KEY;
-    const currentGroqKey = userKeys.groq_api_key || process.env.GROQ_API_KEY;
-
-    let finalContent = content;
-
-    if (variables && typeof variables === 'object') {
-      for (const [key, value] of Object.entries(variables)) {
-        const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-        finalContent = finalContent.replace(regex, String(value));
-      }
-    }
-
-    let output = '';
-    let tokens_used = null;
-    let latency_ms = 0;
-    const startTime = Date.now();
-
-    if (model === 'gemini') {
-      if (!currentGeminiKey) { res.status(400).json({ error: 'Gemini API Key is missing. Please configure it in Settings.' }); return; }
-      const genAI = new GoogleGenerativeAI(currentGeminiKey);
-      const geminiModel = genAI.getGenerativeModel({ 
-        model: 'gemini-2.5-flash',
-        generationConfig: {
-          temperature: typeof temperature === 'number' ? temperature : undefined,
-          maxOutputTokens: typeof max_tokens === 'number' ? max_tokens : undefined,
-          topP: typeof top_p === 'number' ? top_p : undefined
-        }
-      });
-      const result = await geminiModel.generateContent(finalContent);
-      const response = await result.response;
-      output = response.text();
-      latency_ms = Date.now() - startTime;
-      
-    } else if (model === 'llama') {
-      if (!currentGroqKey) { res.status(400).json({ error: 'Groq API Key is missing. Please configure it in Settings.' }); return; }
-      const groq = new Groq({ apiKey: currentGroqKey });
-      const completion = await groq.chat.completions.create({
-        messages: [{ role: 'user', content: finalContent }],
-        model: 'llama-3.3-70b-versatile',
-        temperature: typeof temperature === 'number' ? temperature : undefined,
-        max_tokens: typeof max_tokens === 'number' ? max_tokens : undefined,
-        top_p: typeof top_p === 'number' ? top_p : undefined
-      });
-      output = completion.choices[0]?.message?.content || '';
-      latency_ms = Date.now() - startTime;
-      tokens_used = completion.usage?.total_tokens || null;
-
-    } else {
-      res.status(400).json({ error: 'Unsupported model specified' });
+    const version = await getOwnedVersion(promptVersionId, req.user.id);
+    if (!version) {
+      res.status(404).json({ error: 'Version not found' });
       return;
     }
 
-    let score = null;
-    if (evaluation_rubric && currentGeminiKey && output) {
+    const users = await query('SELECT gemini_api_key, groq_api_key FROM users WHERE id = ?', [req.user.id]) as any[];
+    const keys = {
+      gemini: decryptSecret(users[0]?.gemini_api_key) || process.env.GEMINI_API_KEY || null,
+      groq: decryptSecret(users[0]?.groq_api_key) || process.env.GROQ_API_KEY || null,
+    };
+
+    const finalContent = applyVariables(content || version.content, variables);
+    const generated = await runModel(model as ModelId, finalContent, keys, {
+      temperature,
+      max_tokens,
+      top_p,
+    });
+
+    let grade = { score: null as number | null, rationale: null as string | null, criteria: [] as any[] };
+    if (evaluation_rubric && generated.output) {
       try {
-        const graderAI = new GoogleGenerativeAI(currentGeminiKey);
-        const graderModel = graderAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-        const gradePrompt = `You are an expert AI evaluator. Grade the following output based on this rubric: "${evaluation_rubric}". Return ONLY a single integer from 0 to 100 representing the score. Do not include any other text.\n\nOutput to grade:\n${output}`;
-        const gradeResult = await graderModel.generateContent(gradePrompt);
-        const scoreStr = await gradeResult.response.text();
-        const parsed = parseInt(scoreStr.trim().replace(/[^0-9]/g, ''), 10);
-        if (!isNaN(parsed) && parsed >= 0 && parsed <= 100) {
-          score = parsed;
-        }
-      } catch (e) {
-        console.error('Grading failed', e);
+        grade = await gradeOutput(generated.output, evaluation_rubric, keys.gemini);
+      } catch (error) {
+        console.error('Grading failed', error);
       }
     }
 
-    const testResultId = uuidv4();
-    const variablesStr = variables ? JSON.stringify(variables) : null;
-
     await query(
-      `INSERT INTO test_results 
-        (id, prompt_version_id, model, input_variables, output, latency_ms, tokens_used, score) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [testResultId, promptVersionId, model, variablesStr, output, latency_ms, tokens_used, score]
+      `INSERT INTO test_results
+        (id, prompt_version_id, model, input_variables, output, latency_ms, tokens_used, score, score_rationale, criterion_scores)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        uuidv4(),
+        promptVersionId,
+        model,
+        variables ? JSON.stringify(variables) : null,
+        generated.output,
+        generated.latency_ms,
+        generated.tokens_used,
+        grade.score,
+        grade.rationale,
+        JSON.stringify(grade.criteria),
+      ]
     );
 
     res.status(200).json({
-      output,
-      latency_ms,
-      tokens_used,
+      output: generated.output,
+      latency_ms: generated.latency_ms,
+      tokens_used: generated.tokens_used,
       model,
-      score
+      score: grade.score,
+      rationale: grade.rationale,
+      criteria: grade.criteria,
     });
   } catch (error: any) {
     console.error('Test execution error:', error);
